@@ -8,6 +8,7 @@ import { useScrollRestore } from "@/lib/useScrollRestore";
 import type { Estadisticas, Periodo, ProgresionPunto } from "@/lib/types";
 
 const PERIODOS: { value: Periodo; label: string }[] = [
+  { value: "semana", label: "7 días" },
   { value: "mes", label: "Este mes" },
   { value: "anio", label: "Este año" },
   { value: "todo", label: "Todo" },
@@ -48,12 +49,12 @@ export default function EstadisticasPage() {
     <div className="mx-auto min-h-screen w-full max-w-2xl px-4 pb-24 pt-4">
       <h1 className="mb-4 text-lg font-semibold text-slate-100">Estadísticas</h1>
 
-      <div className="mb-5 flex gap-2">
+      <div className="mb-5 grid grid-cols-4 gap-1.5 sm:flex sm:gap-2">
         {PERIODOS.map((p) => (
           <button
             key={p.value}
             onClick={() => setPeriodo(p.value)}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium ${
+            className={`whitespace-nowrap rounded-full px-2 py-1.5 text-sm font-medium sm:px-4 ${
               periodo === p.value
                 ? "bg-emerald-600 text-white"
                 : "border border-slate-800 bg-slate-900 text-slate-300"

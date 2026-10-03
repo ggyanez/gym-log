@@ -454,6 +454,10 @@ async function exportarSeries(db: ReturnType<typeof getDb>) {
 
 function periodoDesde(periodo: string): string | null {
   const now = new Date();
+  if (periodo === "semana") {
+    // Rolling window, not the calendar week: the last 7 × 24 h.
+    return new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  }
   if (periodo === "mes") {
     return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
   }

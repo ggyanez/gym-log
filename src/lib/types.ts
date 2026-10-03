@@ -35,7 +35,7 @@ export type Historial = {
   series: RegistroHistorial[];
 };
 
-export type Periodo = "mes" | "anio" | "todo";
+export type Periodo = "semana" | "mes" | "anio" | "todo";
 
 export type Estadisticas = {
   porGrupo: { grupo: string; cantidad: number }[];
