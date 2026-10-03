@@ -11,7 +11,7 @@ import { usePathname } from "next/navigation";
 // page then owns arriving-scroll-position itself via useScrollRestore.
 const ITEMS = [
   { href: "/rutina", label: "Rutina", icon: "📅" },
-  { href: "/", label: "Registrar", icon: "🏋️" },
+  { href: "/registrar", label: "Registrar", icon: "🏋️" },
   { href: "/historial", label: "Historial", icon: "📋" },
   { href: "/estadisticas", label: "Estadísticas", icon: "📊" },
   { href: "/manage", label: "Catálogo", icon: "⚙️" },
@@ -24,7 +24,7 @@ export default function BottomNav() {
     <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800 bg-slate-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
       <div className="mx-auto flex h-16 w-full max-w-5xl items-stretch justify-around">
         {ITEMS.map((item) => {
-          const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+          const active = pathname.startsWith(item.href);
           return (
             <Link
               key={item.href}
