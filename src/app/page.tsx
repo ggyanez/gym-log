@@ -10,6 +10,7 @@ import { useScrollRestore } from "@/lib/useScrollRestore";
 import type { Ejercicio, RegistroHoy, Ultimo } from "@/lib/types";
 import ExerciseChip from "@/components/ExerciseChip";
 import NumberStepper from "@/components/NumberStepper";
+import Stopwatch from "@/components/Stopwatch";
 
 const hoyLegible = new Date().toLocaleDateString("es-AR", {
   weekday: "long",
@@ -179,8 +180,8 @@ export default function Page() {
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/95 backdrop-blur">
         <div className="mx-auto w-full max-w-5xl px-4 py-3">
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
               <h1 className="text-base font-semibold text-slate-100 first-letter:uppercase">
                 {hoyLegible}
               </h1>
@@ -190,6 +191,7 @@ export default function Page() {
                   : "Elegí un ejercicio para arrancar"}
               </p>
             </div>
+            <Stopwatch />
           </div>
           <input
             value={search}

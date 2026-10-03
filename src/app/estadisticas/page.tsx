@@ -116,6 +116,7 @@ export default function EstadisticasPage() {
                     <span className="min-w-0 flex-1 truncate text-slate-200">{r.ejercicio}</span>
                     <span className="shrink-0 whitespace-nowrap text-right text-xs text-slate-500">
                       <span className="font-semibold text-emerald-400">{r.pesoMax}kg</span>
+                      <span className="text-slate-400"> × {r.reps}</span>
                       {" · "}
                       {new Date(r.fecha).toLocaleDateString("es-AR", {
                         day: "numeric",

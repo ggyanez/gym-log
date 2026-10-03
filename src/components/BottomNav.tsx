@@ -10,8 +10,8 @@ import { usePathname } from "next/navigation";
 // its just-saved position. scroll={false} stops that at the source; each
 // page then owns arriving-scroll-position itself via useScrollRestore.
 const ITEMS = [
-  { href: "/", label: "Registrar", icon: "🏋️" },
   { href: "/rutina", label: "Rutina", icon: "📅" },
+  { href: "/", label: "Registrar", icon: "🏋️" },
   { href: "/historial", label: "Historial", icon: "📋" },
   { href: "/estadisticas", label: "Estadísticas", icon: "📊" },
   { href: "/manage", label: "Catálogo", icon: "⚙️" },

@@ -66,6 +66,10 @@ async function route(
       return deleteGrupo(db, String(payload.nombre ?? ""));
     case "getHistorial":
       return getHistorial(db, payload);
+    case "reordenarSesion":
+      return reordenarSesion(db, payload);
+    case "exportarSeries":
+      return exportarSeries(db);
     case "getEstadisticas":
       return getEstadisticas(db, String(payload.periodo ?? "todo"));
     case "getProgresion":
@@ -398,6 +402,54 @@ async function getHistorial(db: ReturnType<typeof getDb>, payload: Record<string
   };
 }
 
+// Reordering a session's sets reassigns their own logged_at values in the
+// new order: the order of a session *is* its chronology everywhere else
+// (historial, getUltimo, getHoy), so no separate position column is needed,
+// and the session's start/end don't move because the set of timestamps is
+// the same. Only within one session — moving a set to another day would be
+// changing its date, not its order.
+async function reordenarSesion(db: ReturnType<typeof getDb>, payload: Record<string, unknown>) {
+  const ids = Array.isArray(payload.rows) ? payload.rows.map(Number) : [];
+  if (ids.length < 2 || ids.some((id) => !Number.isInteger(id) || id <= 0) || new Set(ids).size !== ids.length) {
+    throw new Error("Orden inválido");
+  }
+  const res = await db.execute({
+    sql: `SELECT id, session_id, logged_at FROM sets WHERE id IN (${ids.map(() => "?").join(",")})`,
+    args: ids,
+  });
+  if (res.rows.length !== ids.length) throw new Error("Alguna serie ya no existe");
+  const sesiones = new Set(res.rows.map((r) => String((r as Row).session_id)));
+  if (sesiones.size !== 1) throw new Error("Solo se puede reordenar dentro de una misma sesión");
+
+  // `ids` comes newest-first, as Historial shows it.
+  const timestamps = res.rows.map((r) => String((r as Row).logged_at)).sort().reverse();
+  await db.batch(
+    ids.map((id, i) => ({ sql: "UPDATE sets SET logged_at = ? WHERE id = ?", args: [timestamps[i], id] })),
+    "write",
+  );
+  return { rows: ids.map((id, i) => ({ row: id, fecha: timestamps[i] })) };
+}
+
+async function exportarSeries(db: ReturnType<typeof getDb>) {
+  const res = await db.execute(
+    `SELECT id, session_id, logged_at, muscle_group_name, exercise_name, reps, weight, notes
+     FROM sets ORDER BY logged_at`,
+  );
+  return res.rows.map((row) => {
+    const r = row as Row;
+    return {
+      row: Number(r.id),
+      sessionId: Number(r.session_id),
+      fecha: String(r.logged_at),
+      grupo: String(r.muscle_group_name),
+      ejercicio: String(r.exercise_name),
+      reps: Number(r.reps),
+      peso: r.weight === null ? "-" : Number(r.weight),
+      notas: String(r.notes ?? ""),
+    };
+  });
+}
+
 // ---------- estadísticas ----------
 
 function periodoDesde(periodo: string): string | null {
@@ -429,8 +481,8 @@ async function getEstadisticas(db: ReturnType<typeof getDb>, periodo: string) {
     // Récords personales: siempre históricos (todo el tiempo), sin importar
     // el período elegido — un "récord" no tiene sentido acotado a un mes.
     db.execute(
-      `SELECT exercise_name, weight, logged_at FROM (
-         SELECT exercise_name, weight, logged_at,
+      `SELECT exercise_name, weight, reps, logged_at FROM (
+         SELECT exercise_name, weight, reps, logged_at,
                 ROW_NUMBER() OVER (
                   PARTITION BY exercise_name
                   ORDER BY weight DESC, reps DESC, logged_at DESC
@@ -453,6 +505,7 @@ async function getEstadisticas(db: ReturnType<typeof getDb>, periodo: string) {
       return {
         ejercicio: String(r.exercise_name),
         pesoMax: Number(r.weight),
+        reps: Number(r.reps),
         fecha: String(r.logged_at),
       };
     }),

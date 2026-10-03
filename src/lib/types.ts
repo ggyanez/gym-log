@@ -40,7 +40,7 @@ export type Periodo = "mes" | "anio" | "todo";
 export type Estadisticas = {
   porGrupo: { grupo: string; cantidad: number }[];
   totales: { series: number; sesiones: number };
-  records: { ejercicio: string; pesoMax: number; fecha: string }[];
+  records: { ejercicio: string; pesoMax: number; reps: number; fecha: string }[];
 };
 
 export type ProgresionPunto = { fecha: string; pesoMax: number };

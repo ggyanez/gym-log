@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useCatalog } from "@/lib/CatalogContext";
 import { useAuth } from "@/lib/AuthContext";
 import { call, UnauthorizedError } from "@/lib/api";
 import { useScrollRestore } from "@/lib/useScrollRestore";
+import { downloadCsv, seriesToCsv, todayStamp } from "@/lib/csv";
+import HistorialSesion, { type EdicionSerie } from "@/components/HistorialSesion";
 import type { Historial, RegistroHistorial } from "@/lib/types";
 
 function formatFecha(iso: string) {
@@ -65,9 +67,92 @@ export default function HistorialPage() {
 
   const hayFiltros = !!(fecha || ejercicio || grupo);
 
+  // Consecutive sets of the same session, in display order (newest first).
+  const sesiones = useMemo(() => {
+    const grupos: { sessionId: number; series: RegistroHistorial[] }[] = [];
+    for (const r of series) {
+      const last = grupos.at(-1);
+      if (last && last.sessionId === r.sessionId) last.series.push(r);
+      else grupos.push({ sessionId: r.sessionId, series: [r] });
+    }
+    return grupos;
+  }, [series]);
+
+  function handleError(err: unknown, fallback: string) {
+    if (err instanceof UnauthorizedError) logout();
+    else setErrorMsg(err instanceof Error ? err.message : fallback);
+  }
+
+  async function reordenar(rows: number[]) {
+    const previas = series;
+    // Optimistic: the moved sets swap their timestamps, so reorder locally
+    // the same way the server will.
+    const porRow = new Map(series.map((r) => [r.row, r]));
+    const fechas = rows.map((row) => porRow.get(row)!.fecha).sort().reverse();
+    const reordenadas = rows.map((row, i) => ({ ...porRow.get(row)!, fecha: fechas[i] }));
+    const posiciones = series.map((r, i) => (rows.includes(r.row) ? i : -1)).filter((i) => i >= 0);
+    const nuevas = [...series];
+    posiciones.forEach((pos, i) => (nuevas[pos] = reordenadas[i]));
+    setSeries(nuevas);
+    try {
+      await call("reordenarSesion", { rows });
+    } catch (err) {
+      setSeries(previas);
+      handleError(err, "No se pudo reordenar");
+    }
+  }
+
+  async function editar(row: number, cambios: EdicionSerie) {
+    try {
+      await call("editRegistro", { row, ...cambios });
+    } catch (err) {
+      if (err instanceof UnauthorizedError) logout();
+      throw err;
+    }
+    setSeries((prev) =>
+      prev.map((r) =>
+        r.row === row ? { ...r, reps: cambios.reps, peso: cambios.peso ?? "-", notas: cambios.notas } : r,
+      ),
+    );
+  }
+
+  async function eliminar(row: number) {
+    try {
+      await call("deleteRegistro", { row });
+    } catch (err) {
+      if (err instanceof UnauthorizedError) logout();
+      throw err;
+    }
+    setSeries((prev) => prev.filter((r) => r.row !== row));
+    setTotal((t) => t - 1);
+  }
+
+  const [exportando, setExportando] = useState(false);
+  async function exportar() {
+    setExportando(true);
+    setErrorMsg(null);
+    try {
+      const todas = await call<RegistroHistorial[]>("exportarSeries");
+      downloadCsv(`gym-log-series-${todayStamp()}.csv`, seriesToCsv(todas));
+    } catch (err) {
+      handleError(err, "No se pudo exportar");
+    } finally {
+      setExportando(false);
+    }
+  }
+
   return (
     <div className="mx-auto min-h-screen w-full max-w-2xl px-4 pb-24 pt-4">
-      <h1 className="mb-4 text-lg font-semibold text-slate-100">Historial</h1>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h1 className="text-lg font-semibold text-slate-100">Historial</h1>
+        <button
+          onClick={exportar}
+          disabled={exportando}
+          className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 disabled:opacity-50"
+        >
+          {exportando ? "Exportando..." : "Exportar CSV"}
+        </button>
+      </div>
 
       <div className="mb-4 space-y-2 rounded-xl border border-slate-800 bg-slate-900 p-3">
         <div className="flex gap-2">
@@ -131,7 +216,24 @@ export default function HistorialPage() {
         <p className="text-sm text-slate-500">No hay series que coincidan con el filtro.</p>
       )}
 
-      <SeriesAgrupadas series={series} />
+      {series.length > 0 && (
+        <p className="mb-3 text-xs text-slate-600">
+          Tocá una serie para editarla. Mantenela apretada y arrastrala para cambiar el orden.
+        </p>
+      )}
+      <div>
+        {sesiones.map((g) => (
+          <HistorialSesion
+            // Sets whose session was deleted have sessionId 0; key those by their newest set.
+            key={g.sessionId || `sin-sesion-${g.series[0].row}`}
+            titulo={formatFecha(g.series[0].fecha)}
+            series={g.series}
+            onReorder={reordenar}
+            onEdit={editar}
+            onDelete={eliminar}
+          />
+        ))}
+      </div>
 
       {series.length < total && (
         <button
@@ -142,39 +244,6 @@ export default function HistorialPage() {
           {loading ? "Cargando..." : `Cargar más (${series.length}/${total})`}
         </button>
       )}
-    </div>
-  );
-}
-
-function SeriesAgrupadas({ series }: { series: RegistroHistorial[] }) {
-  const conMarca = series.map((r, i) => ({
-    r,
-    nuevaSesion: i === 0 || series[i - 1].sessionId !== r.sessionId,
-  }));
-
-  return (
-    <div className="space-y-1.5">
-      {conMarca.map(({ r, nuevaSesion }) => {
-        return (
-          <div key={r.row}>
-            {nuevaSesion && (
-              <h2 className="mb-1.5 mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500 first:mt-0 capitalize">
-                {formatFecha(r.fecha)}
-              </h2>
-            )}
-            <div className="rounded-lg bg-slate-900 px-3 py-2 text-sm">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-medium text-slate-200">{r.ejercicio}</p>
-                <span className="shrink-0 text-xs text-slate-500">{r.grupo}</span>
-              </div>
-              <p className="text-xs text-slate-500">
-                {r.reps} reps{r.peso !== "-" ? ` · ${r.peso}kg` : ""}
-                {r.notas ? ` · ${r.notas}` : ""}
-              </p>
-            </div>
-          </div>
-        );
-      })}
     </div>
   );
 }
