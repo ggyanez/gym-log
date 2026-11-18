@@ -19,6 +19,19 @@ const hoyLegible = new Date().toLocaleDateString("es-AR", {
   month: "long",
 });
 
+// Fixed assistance-band inventory, lightest assistance (hardest) to
+// heaviest (easiest) — the order a real drop set actually steps through.
+// Quick-tap chips instead of typing, since during a set is the worst time
+// to type; the free-text field below still covers anything not here.
+const BANDAS_ASISTENCIA = [
+  "Sin asistencia",
+  "Banda 5-15 lbs",
+  "Banda 15-35 lbs",
+  "Banda 25-65 lbs",
+  "Banda 35-85 lbs",
+  "Banda 55-125 lbs",
+];
+
 export default function Page() {
   const {
     catalogo,
@@ -438,12 +451,30 @@ export default function Page() {
                 </div>
 
                 {selected.sinPeso && (
-                  <input
-                    value={asistencia}
-                    onChange={(e) => setAsistencia(e.target.value)}
-                    placeholder="Asistencia (opcional, ej: Banda 35-85 lbs)"
-                    className="mt-3 w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-100 outline-none focus:border-emerald-500"
-                  />
+                  <div className="mt-3">
+                    <div className="mb-2 flex flex-wrap gap-1.5">
+                      {BANDAS_ASISTENCIA.map((b) => (
+                        <button
+                          key={b}
+                          type="button"
+                          onClick={() => setAsistencia(b)}
+                          className={`rounded-full px-3 py-1 text-xs font-medium transition active:scale-95 ${
+                            asistencia === b
+                              ? "bg-emerald-600 text-white"
+                              : "border border-slate-700 bg-slate-800 text-slate-300"
+                          }`}
+                        >
+                          {b}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      value={asistencia}
+                      onChange={(e) => setAsistencia(e.target.value)}
+                      placeholder="Asistencia (opcional, otra banda/variante)"
+                      className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-100 outline-none focus:border-emerald-500"
+                    />
+                  </div>
                 )}
 
                 <button
