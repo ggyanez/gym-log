@@ -20,7 +20,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import NumberStepper from "@/components/NumberStepper";
-import { formatDrops } from "@/lib/drops";
+import { formatDrops, tieneDetalle } from "@/lib/drops";
 import type { RegistroHistorial } from "@/lib/types";
 
 // One session's sets in Historial. Press and hold a set to drag it to a new
@@ -127,7 +127,7 @@ function SerieItem({
             <span className="shrink-0 text-xs text-slate-500">{serie.grupo}</span>
           </div>
           <p className="text-xs text-slate-500">
-            {serie.drops && serie.drops.length > 1
+            {tieneDetalle(serie.drops)
               ? formatDrops(serie.drops)
               : `${serie.reps} reps${serie.peso !== "-" ? ` · ${serie.peso}kg` : ""}`}
             {serie.notas ? ` · ${serie.notas}` : ""}
@@ -154,7 +154,7 @@ function EditorSerie({
   // here would desync the headline from the stage list in `drops`, which
   // this editor can't also update. So a drop set only gets notes + delete;
   // to change the actual drops, delete it and log it again.
-  const esDropSet = !!serie.drops && serie.drops.length > 1;
+  const esDropSet = tieneDetalle(serie.drops);
   const [reps, setReps] = useState(String(serie.reps));
   const [peso, setPeso] = useState(conPeso ? String(serie.peso) : "");
   const [notas, setNotas] = useState(serie.notas);

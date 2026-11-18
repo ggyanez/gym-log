@@ -171,7 +171,7 @@ async function resolveSessionId(db: ReturnType<typeof getDb>) {
   return Number((created.rows[0] as Row).id);
 }
 
-type Etapa = { reps: number; peso: number | null };
+type Etapa = { reps: number; peso: number | null; etiqueta?: string | null };
 
 function parseDrops(raw: unknown): Etapa[] | null {
   if (!raw) return null;
@@ -211,14 +211,18 @@ async function addRegistro(db: ReturnType<typeof getDb>, payload: Record<string,
   const info = await findExercise(db, ejercicio);
   if (!info) throw new Error(`Ejercicio no encontrado en el catálogo: ${ejercicio}`);
 
-  // Drop set: one continuous set with no rest between weight drops, so it's
-  // stored as one row. `etapas`, when present, is the *complete* ordered
-  // stage list (stage 1 first) — the client builds this itself, since it's
-  // the one that knows the order the stages were entered in. reps/weight
-  // below always end up as etapas[0] (or the plain reps/peso fields when
-  // there's no drop set at all), never something separately re-derived.
+  // Drop set: one continuous set with no rest between drops, so it's stored
+  // as one row. `etapas`, when present, is the *complete* ordered stage
+  // list (stage 1 first) — the client builds this itself, since it's the
+  // one that knows the order the stages were entered in. reps/weight below
+  // always end up as etapas[0] (or the plain reps/peso fields when there's
+  // no drop set at all), never something separately re-derived. A single
+  // stage still counts if it carries a band `etiqueta` instead of a weight
+  // number (assisted exercises) — that's not a drop, just a label worth
+  // keeping, but it's the same "detail beyond the headline" storage.
   const etapasRaw = Array.isArray(payload.etapas) ? (payload.etapas as Etapa[]) : null;
-  const esDropSet = !!etapasRaw && etapasRaw.length > 1;
+  const esDropSet =
+    !!etapasRaw && etapasRaw.length > 0 && (etapasRaw.length > 1 || !!etapasRaw[0].etiqueta);
 
   const reps = esDropSet ? etapasRaw[0].reps : payload.reps;
   if (reps === undefined || reps === null || reps === "")

@@ -16,7 +16,10 @@ export type Ultimo = {
   fecha: string;
 } | null;
 
-export type EtapaDropSet = { reps: number; peso: number | null };
+// `etiqueta` covers drop-set stages that aren't a plain weight number — e.g.
+// an assisted-pullup band ("Banda 35-85 lbs"), which is a resistance range,
+// not a single kg figure. Only one of peso/etiqueta is meaningful per stage.
+export type EtapaDropSet = { reps: number; peso: number | null; etiqueta?: string | null };
 
 export type RegistroHoy = {
   row: number;

@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { call, UnauthorizedError } from "@/lib/api";
 import { normalize } from "@/lib/normalize";
 import { useScrollRestore } from "@/lib/useScrollRestore";
-import { formatDrops } from "@/lib/drops";
+import { formatDrops, tieneDetalle } from "@/lib/drops";
 import type { Ejercicio, EtapaDropSet, RegistroHoy, Ultimo } from "@/lib/types";
 import ExerciseChip from "@/components/ExerciseChip";
 import NumberStepper from "@/components/NumberStepper";
@@ -38,6 +38,7 @@ export default function Page() {
   const [notas, setNotas] = useState("");
   const [notasOpen, setNotasOpen] = useState(false);
   const [bajadas, setBajadas] = useState<EtapaDropSet[]>([]);
+  const [asistencia, setAsistencia] = useState("");
   const [ultimo, setUltimo] = useState<Ultimo>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -96,6 +97,7 @@ export default function Page() {
     setReps("");
     setPeso("");
     setBajadas([]);
+    setAsistencia("");
     setUltimo(null);
     call<Ultimo>("getUltimo", { ejercicio: ej.nombre })
       .then((u) => {
@@ -113,6 +115,7 @@ export default function Page() {
     setNotas("");
     setNotasOpen(false);
     setBajadas([]);
+    setAsistencia("");
     setToast("Serie registrada ✓");
     setTimeout(() => setToast(null), 1500);
   }
@@ -121,12 +124,25 @@ export default function Page() {
   // separate set — "+ Agregar bajada" stashes them as a completed stage and
   // leaves reps/peso in place for the user to dial down to the next weight.
   // Nothing is sent to the server until the whole thing is submitted.
+  //
+  // Exercises with no weight number (sinPeso) can still drop — e.g. an
+  // assisted pull-up moving from no band, to a 35-85lb band, to a 55-125lb
+  // one. A band is a resistance range, not a kg figure, so that stage's
+  // "weight" is the free-text `asistencia` label instead of a number.
   function agregarBajada() {
-    if (!selected || selected.sinPeso) return;
+    if (!selected) return;
     if (!reps) return setErrorMsg("Ingresá las repeticiones de esta bajada");
-    if (!peso) return setErrorMsg("Ingresá el peso de esta bajada");
+    if (!selected.sinPeso && !peso) return setErrorMsg("Ingresá el peso de esta bajada");
     setErrorMsg(null);
-    setBajadas((prev) => [...prev, { reps: Number(reps), peso: Number(peso) }]);
+    setBajadas((prev) => [
+      ...prev,
+      {
+        reps: Number(reps),
+        peso: selected.sinPeso ? null : Number(peso),
+        etiqueta: selected.sinPeso ? asistencia.trim() || null : null,
+      },
+    ]);
+    setAsistencia("");
   }
 
   function quitarBajada(i: number) {
@@ -153,8 +169,9 @@ export default function Page() {
     const etapaFinal: EtapaDropSet = {
       reps: Number(reps),
       peso: selected.sinPeso ? null : Number(peso),
+      etiqueta: selected.sinPeso ? asistencia.trim() || null : null,
     };
-    const etapas = bajadas.length > 0 ? [...bajadas, etapaFinal] : null;
+    const etapas = bajadas.length > 0 || etapaFinal.etiqueta ? [...bajadas, etapaFinal] : null;
     const headline = etapas ? etapas[0] : etapaFinal;
     const attempted = {
       ejercicio: selected.nombre,
@@ -314,7 +331,7 @@ export default function Page() {
                     <div className="min-w-0">
                       <p className="truncate font-medium text-slate-200">{r.ejercicio}</p>
                       <p className="text-xs text-slate-500">
-                        {r.drops && r.drops.length > 1
+                        {tieneDetalle(r.drops)
                           ? formatDrops(r.drops)
                           : `${r.reps} reps${r.peso !== "-" ? ` · ${r.peso}kg` : ""}`}
                         {r.notas ? ` · ${r.notas}` : ""}
@@ -385,7 +402,8 @@ export default function Page() {
                         className="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-slate-300"
                       >
                         <span>
-                          Bajada {i + 1}: {b.reps} reps · {b.peso}kg
+                          Bajada {i + 1}: {b.reps} reps
+                          {b.etiqueta ? ` · ${b.etiqueta}` : b.peso != null ? ` · ${b.peso}kg` : ""}
                         </span>
                         <button
                           onClick={() => quitarBajada(i)}
@@ -419,14 +437,21 @@ export default function Page() {
                   )}
                 </div>
 
-                {!selected.sinPeso && (
-                  <button
-                    onClick={agregarBajada}
-                    className="mt-3 w-full rounded-xl border border-dashed border-slate-700 py-2 text-sm text-slate-300 active:scale-[0.98]"
-                  >
-                    + Agregar bajada (drop set)
-                  </button>
+                {selected.sinPeso && (
+                  <input
+                    value={asistencia}
+                    onChange={(e) => setAsistencia(e.target.value)}
+                    placeholder="Asistencia (opcional, ej: Banda 35-85 lbs)"
+                    className="mt-3 w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-100 outline-none focus:border-emerald-500"
+                  />
                 )}
+
+                <button
+                  onClick={agregarBajada}
+                  className="mt-3 w-full rounded-xl border border-dashed border-slate-700 py-2 text-sm text-slate-300 active:scale-[0.98]"
+                >
+                  + Agregar bajada (drop set)
+                </button>
 
                 {notasOpen ? (
                   <textarea
