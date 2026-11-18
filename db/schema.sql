@@ -29,7 +29,14 @@ CREATE TABLE sets (
   reps INTEGER NOT NULL,
   weight REAL,
   notes TEXT,
-  logged_at TEXT NOT NULL
+  logged_at TEXT NOT NULL,
+  -- Drop sets: one continuous set, no rest between weight drops, so it's
+  -- one row, not three. reps/weight above stay the first (heaviest) stage
+  -- — MAX(weight) records and per-session progression keep working
+  -- unchanged. `drops` holds the complete ordered stage list, including
+  -- that first one, as JSON ([{"reps":12,"peso":32},...]), only when
+  -- there's more than one stage; NULL for an ordinary set.
+  drops TEXT
 );
 
 CREATE INDEX idx_sets_session ON sets(session_id);

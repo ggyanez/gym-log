@@ -16,6 +16,8 @@ export type Ultimo = {
   fecha: string;
 } | null;
 
+export type EtapaDropSet = { reps: number; peso: number | null };
+
 export type RegistroHoy = {
   row: number;
   grupo: string;
@@ -23,6 +25,7 @@ export type RegistroHoy = {
   reps: number | string;
   peso: number | string;
   notas: string;
+  drops: EtapaDropSet[] | null;
 };
 
 export type RegistroHistorial = RegistroHoy & {

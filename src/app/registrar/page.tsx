@@ -7,7 +7,8 @@ import { useAuth } from "@/lib/AuthContext";
 import { call, UnauthorizedError } from "@/lib/api";
 import { normalize } from "@/lib/normalize";
 import { useScrollRestore } from "@/lib/useScrollRestore";
-import type { Ejercicio, RegistroHoy, Ultimo } from "@/lib/types";
+import { formatDrops } from "@/lib/drops";
+import type { Ejercicio, EtapaDropSet, RegistroHoy, Ultimo } from "@/lib/types";
 import ExerciseChip from "@/components/ExerciseChip";
 import NumberStepper from "@/components/NumberStepper";
 import Stopwatch from "@/components/Stopwatch";
@@ -36,6 +37,7 @@ export default function Page() {
   const [peso, setPeso] = useState("");
   const [notas, setNotas] = useState("");
   const [notasOpen, setNotasOpen] = useState(false);
+  const [bajadas, setBajadas] = useState<EtapaDropSet[]>([]);
   const [ultimo, setUltimo] = useState<Ultimo>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -93,6 +95,7 @@ export default function Page() {
     setNotasOpen(false);
     setReps("");
     setPeso("");
+    setBajadas([]);
     setUltimo(null);
     call<Ultimo>("getUltimo", { ejercicio: ej.nombre })
       .then((u) => {
@@ -109,8 +112,25 @@ export default function Page() {
     setTodayLog((prev) => [entry, ...prev]);
     setNotas("");
     setNotasOpen(false);
+    setBajadas([]);
     setToast("Serie registrada ✓");
     setTimeout(() => setToast(null), 1500);
+  }
+
+  // Drop set: the current reps/peso inputs are the *next* stage, not a
+  // separate set — "+ Agregar bajada" stashes them as a completed stage and
+  // leaves reps/peso in place for the user to dial down to the next weight.
+  // Nothing is sent to the server until the whole thing is submitted.
+  function agregarBajada() {
+    if (!selected || selected.sinPeso) return;
+    if (!reps) return setErrorMsg("Ingresá las repeticiones de esta bajada");
+    if (!peso) return setErrorMsg("Ingresá el peso de esta bajada");
+    setErrorMsg(null);
+    setBajadas((prev) => [...prev, { reps: Number(reps), peso: Number(peso) }]);
+  }
+
+  function quitarBajada(i: number) {
+    setBajadas((prev) => prev.filter((_, idx) => idx !== i));
   }
 
   async function submit() {
@@ -125,19 +145,32 @@ export default function Page() {
     }
     setSubmitting(true);
     setErrorMsg(null);
+    // The current reps/peso inputs are the *last* stage entered, not the
+    // first — `etapas` puts the already-accumulated ones first and this
+    // one last, in the order they actually happened. The headline
+    // reps/peso (for "Series de hoy" and the stats that key off them) is
+    // always etapas[0], the heaviest stage, not whatever's in the inputs.
+    const etapaFinal: EtapaDropSet = {
+      reps: Number(reps),
+      peso: selected.sinPeso ? null : Number(peso),
+    };
+    const etapas = bajadas.length > 0 ? [...bajadas, etapaFinal] : null;
+    const headline = etapas ? etapas[0] : etapaFinal;
     const attempted = {
       ejercicio: selected.nombre,
       grupo: selected.grupo,
-      reps: Number(reps),
-      peso: selected.sinPeso ? ("-" as const) : Number(peso),
+      reps: headline.reps,
+      peso: headline.peso === null ? ("-" as const) : headline.peso,
       notas,
+      drops: etapas,
     };
     try {
       const data = await call<{ row: number }>("addRegistro", {
         ejercicio: attempted.ejercicio,
         reps: attempted.reps,
-        peso: selected.sinPeso ? null : attempted.peso,
+        peso: headline.peso,
         notas,
+        etapas,
       });
       markSaved({ row: data.row, ...attempted });
     } catch (err) {
@@ -281,7 +314,9 @@ export default function Page() {
                     <div className="min-w-0">
                       <p className="truncate font-medium text-slate-200">{r.ejercicio}</p>
                       <p className="text-xs text-slate-500">
-                        {r.reps} reps{r.peso !== "-" ? ` · ${r.peso}kg` : ""}
+                        {r.drops && r.drops.length > 1
+                          ? formatDrops(r.drops)
+                          : `${r.reps} reps${r.peso !== "-" ? ` · ${r.peso}kg` : ""}`}
                         {r.notas ? ` · ${r.notas}` : ""}
                       </p>
                     </div>
@@ -342,6 +377,33 @@ export default function Page() {
                   </button>
                 </div>
 
+                {bajadas.length > 0 && (
+                  <ul className="mb-3 space-y-1">
+                    {bajadas.map((b, i) => (
+                      <li
+                        key={i}
+                        className="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-slate-300"
+                      >
+                        <span>
+                          Bajada {i + 1}: {b.reps} reps · {b.peso}kg
+                        </span>
+                        <button
+                          onClick={() => quitarBajada(i)}
+                          aria-label={`Quitar bajada ${i + 1}`}
+                          className="px-1 text-slate-500"
+                        >
+                          ✕
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {bajadas.length > 0 && (
+                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Bajada {bajadas.length + 1}
+                  </p>
+                )}
                 <div
                   className={`grid gap-3 ${selected.sinPeso ? "grid-cols-1" : "grid-cols-2 lg:grid-cols-1"}`}
                 >
@@ -356,6 +418,15 @@ export default function Page() {
                     />
                   )}
                 </div>
+
+                {!selected.sinPeso && (
+                  <button
+                    onClick={agregarBajada}
+                    className="mt-3 w-full rounded-xl border border-dashed border-slate-700 py-2 text-sm text-slate-300 active:scale-[0.98]"
+                  >
+                    + Agregar bajada (drop set)
+                  </button>
+                )}
 
                 {notasOpen ? (
                   <textarea
@@ -381,7 +452,11 @@ export default function Page() {
                   disabled={submitting}
                   className="mt-3 w-full rounded-xl bg-emerald-600 py-3.5 text-lg font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
                 >
-                  {submitting ? "Guardando..." : "Registrar serie"}
+                  {submitting
+                    ? "Guardando..."
+                    : bajadas.length > 0
+                      ? "Registrar drop set"
+                      : "Registrar serie"}
                 </button>
               </div>
             )}

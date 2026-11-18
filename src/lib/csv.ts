@@ -4,7 +4,22 @@ import type { RegistroHistorial } from "./types";
 // in the phone's local time, like the rest of the app. Comma-separated with
 // a UTF-8 BOM so Excel and Google Sheets both read accents correctly.
 
-const COLUMNS = ["Fecha", "Hora", "Sesión", "Grupo", "Ejercicio", "Reps", "Peso (kg)", "Notas"];
+const COLUMNS = [
+  "Fecha",
+  "Hora",
+  "Sesión",
+  "Grupo",
+  "Ejercicio",
+  "Reps",
+  "Peso (kg)",
+  "Notas",
+  "Bajadas",
+];
+
+function bajadasTexto(s: RegistroHistorial): string {
+  if (!s.drops || s.drops.length < 2) return "";
+  return s.drops.map((e) => (e.peso == null ? `${e.reps}` : `${e.reps}×${e.peso}kg`)).join(" → ");
+}
 
 function escape(value: string | number): string {
   const text = String(value);
@@ -23,7 +38,17 @@ function localTime(d: Date): string {
 export function seriesToCsv(series: RegistroHistorial[]): string {
   const lines = series.map((s) => {
     const d = new Date(s.fecha);
-    return [localDate(d), localTime(d), s.sessionId, s.grupo, s.ejercicio, s.reps, s.peso === "-" ? "" : s.peso, s.notas]
+    return [
+      localDate(d),
+      localTime(d),
+      s.sessionId,
+      s.grupo,
+      s.ejercicio,
+      s.reps,
+      s.peso === "-" ? "" : s.peso,
+      s.notas,
+      bajadasTexto(s),
+    ]
       .map(escape)
       .join(",");
   });

@@ -171,11 +171,23 @@ async function resolveSessionId(db: ReturnType<typeof getDb>) {
   return Number((created.rows[0] as Row).id);
 }
 
+type Etapa = { reps: number; peso: number | null };
+
+function parseDrops(raw: unknown): Etapa[] | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(String(raw));
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 async function getHoy(db: ReturnType<typeof getDb>) {
   const sessionId = await currentSessionId(db);
   if (sessionId === null) return [];
   const res = await db.execute({
-    sql: `SELECT id, muscle_group_name, exercise_name, reps, weight, notes
+    sql: `SELECT id, muscle_group_name, exercise_name, reps, weight, notes, drops
           FROM sets WHERE session_id = ? ORDER BY logged_at DESC`,
     args: [sessionId],
   });
@@ -188,6 +200,7 @@ async function getHoy(db: ReturnType<typeof getDb>) {
       reps: Number(r.reps),
       peso: r.weight === null ? "-" : Number(r.weight),
       notas: String(r.notes ?? ""),
+      drops: parseDrops(r.drops),
     };
   });
 }
@@ -198,14 +211,25 @@ async function addRegistro(db: ReturnType<typeof getDb>, payload: Record<string,
   const info = await findExercise(db, ejercicio);
   if (!info) throw new Error(`Ejercicio no encontrado en el catálogo: ${ejercicio}`);
 
-  const reps = payload.reps;
+  // Drop set: one continuous set with no rest between weight drops, so it's
+  // stored as one row. `etapas`, when present, is the *complete* ordered
+  // stage list (stage 1 first) — the client builds this itself, since it's
+  // the one that knows the order the stages were entered in. reps/weight
+  // below always end up as etapas[0] (or the plain reps/peso fields when
+  // there's no drop set at all), never something separately re-derived.
+  const etapasRaw = Array.isArray(payload.etapas) ? (payload.etapas as Etapa[]) : null;
+  const esDropSet = !!etapasRaw && etapasRaw.length > 1;
+
+  const reps = esDropSet ? etapasRaw[0].reps : payload.reps;
   if (reps === undefined || reps === null || reps === "")
     throw new Error("Faltan las repeticiones");
 
-  const peso = info.sinPeso ? null : payload.peso;
+  const peso = info.sinPeso ? null : esDropSet ? etapasRaw[0].peso : payload.peso;
   if (!info.sinPeso && (peso === undefined || peso === null || peso === "")) {
     throw new Error("Falta el peso");
   }
+
+  const dropsJson = esDropSet ? JSON.stringify(etapasRaw) : null;
 
   const notas = payload.notas ? String(payload.notas) : null;
   const nowIso = new Date().toISOString();
@@ -213,8 +237,8 @@ async function addRegistro(db: ReturnType<typeof getDb>, payload: Record<string,
 
   const res = await db.execute({
     sql: `INSERT INTO sets
-      (session_id, exercise_id, exercise_name, muscle_group_name, reps, weight, notes, logged_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      (session_id, exercise_id, exercise_name, muscle_group_name, reps, weight, notes, logged_at, drops)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     args: [
       sessionId,
       info.id,
@@ -224,6 +248,7 @@ async function addRegistro(db: ReturnType<typeof getDb>, payload: Record<string,
       peso === null ? null : Number(peso),
       notas,
       nowIso,
+      dropsJson,
     ],
   });
 
@@ -374,7 +399,7 @@ async function getHistorial(db: ReturnType<typeof getDb>, payload: Record<string
   const [rows, count] = await Promise.all([
     db.execute({
       sql: `SELECT sets.id, sets.session_id, sets.logged_at, sets.exercise_name,
-              sets.muscle_group_name, sets.reps, sets.weight, sets.notes
+              sets.muscle_group_name, sets.reps, sets.weight, sets.notes, sets.drops
             FROM sets
             ${where}
             ORDER BY sets.logged_at DESC
@@ -397,6 +422,7 @@ async function getHistorial(db: ReturnType<typeof getDb>, payload: Record<string
         reps: Number(r.reps),
         peso: r.weight === null ? "-" : Number(r.weight),
         notas: String(r.notes ?? ""),
+        drops: parseDrops(r.drops),
       };
     }),
   };
@@ -410,7 +436,11 @@ async function getHistorial(db: ReturnType<typeof getDb>, payload: Record<string
 // changing its date, not its order.
 async function reordenarSesion(db: ReturnType<typeof getDb>, payload: Record<string, unknown>) {
   const ids = Array.isArray(payload.rows) ? payload.rows.map(Number) : [];
-  if (ids.length < 2 || ids.some((id) => !Number.isInteger(id) || id <= 0) || new Set(ids).size !== ids.length) {
+  if (
+    ids.length < 2 ||
+    ids.some((id) => !Number.isInteger(id) || id <= 0) ||
+    new Set(ids).size !== ids.length
+  ) {
     throw new Error("Orden inválido");
   }
   const res = await db.execute({
@@ -422,9 +452,15 @@ async function reordenarSesion(db: ReturnType<typeof getDb>, payload: Record<str
   if (sesiones.size !== 1) throw new Error("Solo se puede reordenar dentro de una misma sesión");
 
   // `ids` comes newest-first, as Historial shows it.
-  const timestamps = res.rows.map((r) => String((r as Row).logged_at)).sort().reverse();
+  const timestamps = res.rows
+    .map((r) => String((r as Row).logged_at))
+    .sort()
+    .reverse();
   await db.batch(
-    ids.map((id, i) => ({ sql: "UPDATE sets SET logged_at = ? WHERE id = ?", args: [timestamps[i], id] })),
+    ids.map((id, i) => ({
+      sql: "UPDATE sets SET logged_at = ? WHERE id = ?",
+      args: [timestamps[i], id],
+    })),
     "write",
   );
   return { rows: ids.map((id, i) => ({ row: id, fecha: timestamps[i] })) };
@@ -432,7 +468,7 @@ async function reordenarSesion(db: ReturnType<typeof getDb>, payload: Record<str
 
 async function exportarSeries(db: ReturnType<typeof getDb>) {
   const res = await db.execute(
-    `SELECT id, session_id, logged_at, muscle_group_name, exercise_name, reps, weight, notes
+    `SELECT id, session_id, logged_at, muscle_group_name, exercise_name, reps, weight, notes, drops
      FROM sets ORDER BY logged_at`,
   );
   return res.rows.map((row) => {
@@ -446,6 +482,7 @@ async function exportarSeries(db: ReturnType<typeof getDb>) {
       reps: Number(r.reps),
       peso: r.weight === null ? "-" : Number(r.weight),
       notas: String(r.notes ?? ""),
+      drops: parseDrops(r.drops),
     };
   });
 }

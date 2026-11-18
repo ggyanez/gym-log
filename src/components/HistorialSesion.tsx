@@ -20,6 +20,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import NumberStepper from "@/components/NumberStepper";
+import { formatDrops } from "@/lib/drops";
 import type { RegistroHistorial } from "@/lib/types";
 
 // One session's sets in Historial. Press and hold a set to drag it to a new
@@ -126,7 +127,9 @@ function SerieItem({
             <span className="shrink-0 text-xs text-slate-500">{serie.grupo}</span>
           </div>
           <p className="text-xs text-slate-500">
-            {serie.reps} reps{serie.peso !== "-" ? ` · ${serie.peso}kg` : ""}
+            {serie.drops && serie.drops.length > 1
+              ? formatDrops(serie.drops)
+              : `${serie.reps} reps${serie.peso !== "-" ? ` · ${serie.peso}kg` : ""}`}
             {serie.notas ? ` · ${serie.notas}` : ""}
           </p>
         </button>
@@ -147,6 +150,11 @@ function EditorSerie({
   onDelete: () => Promise<void>;
 }) {
   const conPeso = serie.peso !== "-";
+  // A drop set's reps/peso columns are only its first stage — editing them
+  // here would desync the headline from the stage list in `drops`, which
+  // this editor can't also update. So a drop set only gets notes + delete;
+  // to change the actual drops, delete it and log it again.
+  const esDropSet = !!serie.drops && serie.drops.length > 1;
   const [reps, setReps] = useState(String(serie.reps));
   const [peso, setPeso] = useState(conPeso ? String(serie.peso) : "");
   const [notas, setNotas] = useState(serie.notas);
@@ -154,12 +162,18 @@ function EditorSerie({
   const [error, setError] = useState<string | null>(null);
 
   async function guardar() {
-    if (!reps) return setError("Ingresá las repeticiones");
-    if (conPeso && !peso) return setError("Ingresá el peso");
+    if (!esDropSet) {
+      if (!reps) return setError("Ingresá las repeticiones");
+      if (conPeso && !peso) return setError("Ingresá el peso");
+    }
     setGuardando(true);
     setError(null);
     try {
-      await onEdit({ reps: Number(reps), peso: conPeso ? Number(peso) : null, notas: notas.trim() });
+      await onEdit({
+        reps: esDropSet ? Number(serie.reps) : Number(reps),
+        peso: esDropSet ? (conPeso ? Number(serie.peso) : null) : conPeso ? Number(peso) : null,
+        notas: notas.trim(),
+      });
       onCerrar();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al guardar");
@@ -186,10 +200,21 @@ function EditorSerie({
           ✕
         </button>
       </div>
-      <div className={`grid gap-3 ${conPeso ? "grid-cols-2" : "grid-cols-1"}`}>
-        <NumberStepper label="Reps" value={reps} onChange={setReps} step={1} />
-        {conPeso && <NumberStepper label="Peso (kg)" value={peso} onChange={setPeso} step={1} decimal />}
-      </div>
+      {esDropSet ? (
+        <p className="rounded-lg bg-slate-800 px-3 py-2 text-sm text-slate-300">
+          {formatDrops(serie.drops!)}
+          <span className="mt-1 block text-xs text-slate-500">
+            Para cambiar las bajadas, eliminá esta serie y volvé a cargarla.
+          </span>
+        </p>
+      ) : (
+        <div className={`grid gap-3 ${conPeso ? "grid-cols-2" : "grid-cols-1"}`}>
+          <NumberStepper label="Reps" value={reps} onChange={setReps} step={1} />
+          {conPeso && (
+            <NumberStepper label="Peso (kg)" value={peso} onChange={setPeso} step={1} decimal />
+          )}
+        </div>
+      )}
       <textarea
         value={notas}
         onChange={(e) => setNotas(e.target.value)}
