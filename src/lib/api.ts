@@ -6,7 +6,7 @@ const API_URL = "/api/gym";
 
 export class UnauthorizedError extends Error {
   constructor() {
-    super("PIN incorrecto");
+    super("Contraseña incorrecta");
     this.name = "UnauthorizedError";
   }
 }

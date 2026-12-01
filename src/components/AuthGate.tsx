@@ -6,7 +6,7 @@ import BottomNav from "@/components/BottomNav";
 
 export default function AuthGate({ children }: { children: ReactNode }) {
   const { authed, checking, login } = useAuth();
-  const [pin, setPin] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -21,12 +21,12 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!pin.trim()) return;
+    if (!password.trim()) return;
     setSubmitting(true);
     setError(null);
     try {
-      const ok = await login(pin);
-      if (!ok) setError("PIN incorrecto");
+      const ok = await login(password);
+      if (!ok) setError("Contraseña incorrecta");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al conectar");
     } finally {
@@ -41,15 +41,15 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         className="w-full max-w-xs rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl"
       >
         <h1 className="mb-1 text-lg font-semibold text-slate-100">Gym Log</h1>
-        <p className="mb-5 text-sm text-slate-400">Ingresá tu PIN para continuar.</p>
+        <p className="mb-5 text-sm text-slate-400">Ingresá tu contraseña para continuar.</p>
         <input
           autoFocus
-          inputMode="numeric"
           type="password"
-          value={pin}
-          onChange={(e) => setPin(e.target.value)}
-          placeholder="PIN"
-          className="w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-center text-2xl tracking-widest text-slate-100 outline-none focus:border-emerald-500"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="Contraseña"
+          className="w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-base text-slate-100 outline-none focus:border-emerald-500"
         />
         {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
         <button

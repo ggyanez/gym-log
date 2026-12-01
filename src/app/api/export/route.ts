@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { isValidExportToken } from "@/lib/secrets";
 
 // Full read-only data dump for external backups/analysis (Google Sheets via
-// a time-driven Apps Script, or a spreadsheet fed to an LLM). Same PIN as
-// everything else, passed as a query param since the only caller is
-// Apps Script's UrlFetchApp doing a plain GET.
+// a time-driven Apps Script, a scheduled LLM summary). Authorized by its own
+// read-only EXPORT_TOKEN, not the app password, passed as a query param since
+// the callers can only do a plain GET.
 type Row = Record<string, unknown>;
 
 export async function GET(req: NextRequest) {
   const token = req.nextUrl.searchParams.get("token");
-  if (!token || token !== process.env.APP_PIN) {
+  if (!isValidExportToken(token)) {
     return NextResponse.json({ ok: false, error: "UNAUTHORIZED" }, { status: 401 });
   }
 

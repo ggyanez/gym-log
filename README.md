@@ -33,13 +33,14 @@ Queda detrás de un PIN compartido simple — suficiente para uso personal en un
    cp .env.local.example .env.local
    ```
    - `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN`: `turso db show gym-log` / `turso db tokens create gym-log`.
-   - `APP_PIN`: el PIN que vas a tipear para entrar a la app.
+   - `APP_PASSWORD`: la contraseña que vas a tipear para entrar a la app (una vez por dispositivo). Que sea larga: es lo único que protege tus datos.
+   - `EXPORT_TOKEN` (opcional): token de solo lectura para `GET /api/export?token=…` (backups, resúmenes programados). Distinto de la contraseña: si se filtra la URL, no permite editar ni borrar nada.
 4. Instalá dependencias y corré en local:
    ```bash
    npm install
    npm run dev
    ```
-5. Abrí http://localhost:3000, ingresá tu `APP_PIN`.
+5. Abrí http://localhost:3000, ingresá tu `APP_PASSWORD`.
 
 Arrancás sin ejercicios cargados — se agregan desde la sección Catálogo.
 
@@ -47,8 +48,16 @@ Arrancás sin ejercicios cargados — se agregan desde la sección Catálogo.
 
 1. Subí este repo a GitHub.
 2. En [vercel.com](https://vercel.com), **Add New Project**, importá el repo.
-3. En **Environment Variables**, agregá `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` y `APP_PIN` (ninguna lleva prefijo `NEXT_PUBLIC_` — son server-only, nunca llegan al navegador).
+3. En **Environment Variables**, agregá `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `APP_PASSWORD` y, si lo usás, `EXPORT_TOKEN` (ninguna lleva prefijo `NEXT_PUBLIC_` — son server-only, nunca llegan al navegador).
 4. Deploy. La URL de Vercel es la que usás desde el celular (podés agregarla a la pantalla de inicio como si fuera una app).
+
+### Demo pública
+
+Un segundo proyecto de Vercel construye este mismo repo con `DEMO_MODE=1`, su propia base de Turso y un `CRON_SECRET`. No pide contraseña, muestra datos de ejemplo (`src/lib/demo-seed.ts`) y Vercel Cron la reinicia todas las noches (`/api/demo/reset`, en `vercel.json`). Para cargarla la primera vez, aplicá el esquema a la base demo y llamá una vez al reset:
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" https://<url-demo>/api/demo/reset
+```
 
 ## Esquema de datos
 

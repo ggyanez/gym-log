@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { IS_DEMO } from "@/lib/demo";
+import { isValidPassword } from "@/lib/secrets";
 
 // A session groups sets from one gym visit. A new set attaches to the most
 // recent session if it was touched within this gap, otherwise a new session
@@ -17,7 +19,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Body inválido" }, { status: 400 });
   }
 
-  if (!body.token || body.token !== process.env.APP_PIN) {
+  // The demo has no password: every request is in.
+  if (!IS_DEMO && !isValidPassword(body.token)) {
+    // Slows down guessing; there's no rate limiting beyond this.
+    await new Promise((r) => setTimeout(r, 800));
     return NextResponse.json({ ok: false, error: "UNAUTHORIZED" });
   }
 
