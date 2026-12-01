@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "deploy": "vercel --prod --yes && VERCEL_ORG_ID=team_2rYvG6EHWg41A1ti0KNs5HRQ VERCEL_PROJECT_ID=prj_PS9RvdPTKa7uW4vxwG1qzE5qfvdo vercel --prod --yes"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
