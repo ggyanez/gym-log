@@ -12,7 +12,7 @@ Nació para reemplazar un Google Form que escribía a un Google Sheet: funcionab
 - **Catálogo** — alta, baja y modificación de ejercicios y grupos musculares.
 - **Backup automático** — export diario a Google Sheets vía un Apps Script con disparador programado; ver [`backup-apps-script/`](./backup-apps-script). Sirve como respaldo y como forma simple de que un asistente con conector de Google Drive (Claude, ChatGPT) lea los datos sin acceso directo a la base.
 
-Queda detrás de un PIN compartido simple — suficiente para uso personal en un solo dispositivo, pero sin rate limiting ni multiusuario. No es el modelo de auth que usarías si esto sirviera a más de una persona.
+Queda detrás de una contraseña compartida (con una demora ante cada intento fallido) — suficiente para uso personal, pero sin multiusuario. No es el modelo de auth que usarías si esto sirviera a más de una persona. Para probarla sin acceso, está la [demo pública](https://gym-log-demo.vercel.app) con datos de ejemplo.
 
 ## Stack
 
@@ -76,7 +76,7 @@ src/app/page.tsx                 # Registrar
 src/app/historial/page.tsx       # Historial
 src/app/estadisticas/page.tsx    # Estadísticas
 src/app/manage/page.tsx          # Catálogo
-src/app/api/gym/route.ts         # backend de la app: valida el PIN, lee/escribe en Turso
+src/app/api/gym/route.ts         # backend de la app: valida la contraseña, lee/escribe en Turso
 src/app/api/export/route.ts      # dump de solo lectura, usado por el backup
 src/lib/api.ts                   # cliente que habla con /api/gym
 src/lib/db.ts                    # cliente de Turso (server-only)
